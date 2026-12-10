@@ -164,8 +164,12 @@ const loop=t=>{if(src==='sim')drawSim(t);requestAnimationFrame(loop)};requestAni
 // decide
 const lin=c=>{c/=255;return c<=.04045?c/12.92:((c+.055)/1.055)**2.4};
 const ENV={dark:'어두움',dusk:'노을 · 어스름',bright:'밝음'},BASE={dark:'블랙 베이스',light:'화이트',dim:'블랙 베이스 (디밍)'},ST={rest:'기본',gaze:'응시',select:'선택'};
-const alphaOf=(b,p)=>b==='light'?clamp(.4+p*.35,.4,.7):b==='dim'?clamp(.5+p*.25,.5,.72):clamp(.3+p*.6,.3,.55);
 const brOf=(b,p)=>b==='dim'?clamp(.75-p*.4,.45,.75):1;
+const aBase=(b,p)=>b==='light'?clamp(.4+p*.35,.4,.7):b==='dim'?clamp(.5+p*.25,.5,.72):clamp(.3+p*.6,.3,.55);
+// step 1 of the visibility floor: deepen the same surface (up to A_CAP) before ever switching surfaces
+const A_CAP=.85,aNeed=(b,p)=>{if(b==='light')return 0;const L=1.05/(T.floor+.5)-.05;return 1-L/Math.max(p*brOf(b,p),1e-4)};
+const alphaOf=(b,p)=>Math.max(aBase(b,p),Math.min(A_CAP,aNeed(b,p)));
+const compOf=(b,p)=>b!=='light'&&aNeed(b,p)>aBase(b,p);
 const contrast=(b,p)=>{const a=alphaOf(b,p);if(b==='light'){const L=p*(1-a)+a;return(L+.05)/(.012+.05)}const L=p*brOf(b,p)*(1-a);return 1.05/(L+.05)};
 const tick=()=>{
  const srcEl=src==='cam'?cam:simC;if(src==='cam'&&cam.readyState<2)return;
@@ -184,14 +188,14 @@ const tick=()=>{
  const want=pref==='auto'?rule:(pref==='light'?'light':darkV),alt=want==='light'?darkV:'light';
  const cw=contrast(want,Pd),ca=contrast(alt,Pd);
  // visibility floor still wins, but only once the drop has lasted 1.5 s; returning needs +1.5 headroom
- if(!ovr&&cw<T.floor&&ca>cw){if(!ovrCand)ovrCand=now;else if(now-ovrCand>T.floorHold){ovr=true;ovrSince=now;ovrCand=0}}
- else{ovrCand=0;if(ovr&&cw>=T.floor+1.5&&now-ovrSince>T.cool)ovr=false}
+ if(!ovr&&cw<T.floor&&ca>cw){if(!ovrCand)ovrCand=now;else if(now-ovrCand>T.floorHold){ovr=true;ovrSince=now;ovrCand=0;lastSwitch=now}}
+ else{ovrCand=0;if(ovr&&cw>=T.floor+1.5&&now-ovrSince>T.cool&&now-lastSwitch>T.cool){ovr=false;lastSwitch=now}}
  base=ovr?alt:want;
  if(state==='select'&&now-selT>2500)state=gazeOn?'gaze':'rest';
  const gk0=(base==='light'?'white':base)+'_'+state,gk=FALLBACK[gk0]||gk0;
  panel.className='panel '+base+(closed?' closed':'');
  // continuous micro-response to the measured light
- const tgt={a:alphaOf(base,P),br:brOf(base,P),blur:14+Y*16,go:.6+(1-Math.abs(Y-.45))*.3};
+ const tgt={a:alphaOf(base,Pd),br:brOf(base,Pd),blur:14+Y*16,go:.6+(1-Math.abs(Y-.45))*.3};
  if(!V)V={...tgt};for(const k in tgt)V[k]=lerp(V[k],tgt[k],.05);
  panel.style.setProperty('--a',V.a.toFixed(3));
  panel.style.setProperty('--br',V.br.toFixed(3));
@@ -201,11 +205,12 @@ const tick=()=>{
  gen.querySelectorAll('img').forEach(i=>i.classList.toggle('on',i.dataset.k===gk));
  let why;
  if(ovr)why=`<b>시인성 하한</b> · ${BASE[want]}에서 대비가 ${cw.toFixed(1)}:1로 떨어져 ${BASE[base]}로 바꿨어요.`;
+ else if(compOf(base,Pd))why=`<b>시인성 보정</b> · 패널 뒤가 밝아 ${BASE[base]} 농도를 높여 대비 ${contrast(base,Pd).toFixed(1)}:1을 지켰어요. 패널은 바꾸지 않아요.`;
  else if(pref!=='auto')why=`<b>사용자 선호</b> · 대비가 충분해 고른 ${pref==='light'?'라이트':'다크'}를 유지해요.`;
  else why=`<b>환경 규칙 N1</b> · ${ENV[env]} 공간이라 ${BASE[base]}${env==='dusk'?'로 배경과 어우러지게 했어요 (N2).':'를 써요.'}`;
  $('rY').textContent=Math.round(Y*100)+'%';$('rP').textContent=Math.round(P*100)+'%';
  $('rE').textContent=ENV[env]+(envCand?' →':'');$('rS').textContent=ST[state];$('rB').textContent=BASE[base];
- $('rG').textContent=gk+(gk!==gk0?' (대체)':'');$('rC').textContent=contrast(base,P).toFixed(1)+' : 1';$('why').innerHTML=why;
+ $('rG').textContent=gk+(gk!==gk0?' (대체)':'');$('rC').textContent=contrast(base,Pd).toFixed(1)+' : 1';$('why').innerHTML=why;
  $('chip').innerHTML=`<b>${ENV[env]}</b> · ${BASE[base]} · ${ST[state]}`};
 setInterval(tick,150);
 
