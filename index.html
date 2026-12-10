@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e0d14">
+<title>Flit'on 앵커 패널</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
+<style>
+/* Flit'on anchor panel — live camera prototype (AX디자인2 기말)
+   layers: camera → glass (blur + env tint, live) → ComfyUI surface (1 of 9) → Figma content PNG */
+:root{--bg:#0e0d14;--ink:#f2f1ec;--mute:#a3a1ae;--line:rgba(255,255,255,.14);--acc:#B9BFEF;--warn:#FF6C95;--pw:min(86vw,440px,58svh)}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:#000;color:var(--ink);font:15px/1.5 Pretendard,"Noto Sans KR",system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#cam,#sim{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
+#cam{display:none}
+.panel{position:fixed;left:50%;top:44%;width:var(--pw);aspect-ratio:608/612;transform:translate(-50%,-50%)}
+.panel>*{position:absolute}
+.glass,.gen{left:4.605%;top:4.248%;width:88.816%;height:88.889%;border-radius:11.8%/11.8%;overflow:hidden}
+.glass{background:rgba(var(--tint),var(--a,.45));backdrop-filter:blur(var(--blur,18px)) brightness(var(--br,1)) saturate(1.15);-webkit-backdrop-filter:blur(var(--blur,18px)) brightness(var(--br,1)) saturate(1.15);transition:background .8s ease}
+.panel.dark{--tint:12,13,20}.panel.dim{--tint:8,9,14}.panel.light{--tint:255,255,255}
+.gen img{position:absolute;left:-5.185%;top:-4.779%;width:112.593%;height:112.5%;opacity:0;transition:opacity .6s ease;mix-blend-mode:overlay}
+.gen img.on{opacity:var(--go,.85)}
+.panel.light .gen img{mix-blend-mode:soft-light}
+.content{inset:0;width:100%;height:100%;pointer-events:none;transition:filter .8s ease}
+.panel.light .content{filter:brightness(.1)}
+.hit{border:0;background:transparent;border-radius:999px;padding:0;cursor:pointer}
+.hit.sel{box-shadow:0 0 0 2px var(--acc)}
+.ring{position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;border:2px solid var(--acc);animation:ring 1s ease-out forwards;pointer-events:none}
+@keyframes ring{from{transform:scale(.6);opacity:.9}to{transform:scale(3.4);opacity:0}}
+.gazebox{left:4.605%;top:4.248%;width:88.816%;height:88.889%;border-radius:11.8%/11.8%;box-shadow:inset 0 0 0 1px rgba(185,191,239,.35),inset 0 0 calc(var(--pw)*.12) rgba(185,191,239,var(--glow,0));pointer-events:none;transition:box-shadow .5s}
+/* start screen */
+.start{position:fixed;inset:0;display:grid;place-content:center;gap:14px;padding:24px;text-align:center;background:rgba(14,13,20,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);z-index:5}
+.start h1{font-size:28px;line-height:1.15;letter-spacing:-.02em;font-weight:600}
+.start p{color:var(--mute);max-width:30em}
+.btn{min-height:48px;padding:0 20px;border-radius:999px;border:1px solid var(--line);background:#1b1a24;color:var(--ink);font:inherit;font-size:16px;cursor:pointer}
+.btn.pri{background:var(--acc);color:#14131b;border-color:var(--acc);font-weight:600}
+.start .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.hidden{display:none!important}
+/* bottom sheet */
+.bar{position:fixed;left:0;right:0;bottom:0;padding:10px 16px calc(12px + env(safe-area-inset-bottom));display:flex;gap:10px;align-items:center;background:linear-gradient(transparent,rgba(0,0,0,.65));z-index:3}
+.chip{flex:1;min-width:0;font-size:13px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip b{color:var(--acc);font-weight:600}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-height:72svh;overflow:auto;padding:18px 18px calc(18px + env(safe-area-inset-bottom));background:rgba(18,17,25,.94);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:20px 20px 0 0;z-index:4;transform:translateY(105%);transition:transform .35s ease}
+.sheet.open{transform:none}
+.sheet h2{font-size:15px;font-weight:600;margin:14px 0 8px}
+.read{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px}
+.read dt{color:var(--mute)}.read dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.why{margin-top:10px;padding:10px 12px;border-radius:10px;background:#211f2b;font-size:14px}
+.why b{color:var(--acc)}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.seg button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:#1b1a24;color:var(--ink);font:inherit;font-size:14px}
+.seg button[aria-pressed=true]{border-color:var(--acc);background:#2a2836}
+label{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.msg{color:var(--warn);font-size:13px;min-height:1em}
+@media(min-width:900px){.panel{--pw:min(34vw,560px)}}
+</style>
+</head>
+<body>
+<canvas id="sim"></canvas>
+<video id="cam" playsinline muted autoplay></video>
+
+<div class="panel dark" id="panel">
+<div class="glass"></div>
+<div class="gen" id="gen"></div>
+<div class="gazebox"></div>
+<img class="content" src="assets/content.png" alt="앵커 패널 글자 (피그마 원본)">
+<button class="hit" data-c style="left:14.47%;top:43.46%;width:62.5%;height:18.3%" aria-label="최근 한마디"></button>
+<button class="hit" data-c style="left:14.47%;top:63.4%;width:50%;height:8.5%" aria-label="이전 한마디 1"></button>
+<button class="hit" data-c style="left:14.47%;top:73.53%;width:37.83%;height:8.5%" aria-label="이전 한마디 2"></button>
+<button class="hit" id="heart" style="left:78.95%;top:48.04%;width:9.21%;height:8.99%;border-radius:50%" aria-label="공감 보내기 (글래스에서는 flit 손짓)"></button>
+</div>
+
+<div class="start" id="start">
+<h1>Flit'on 앵커 패널</h1>
+<p>주변 밝기에 따라 패널이 어두운 유리, 밝은 유리, 디밍 유리로 바뀝니다. 패널을 한 번 누르면 응시, 하트나 한마디를 누르면 선택입니다.</p>
+<div class="row"><button class="btn pri" id="go">카메라로 시작</button><button class="btn" id="nocam">카메라 없이 보기</button></div>
+<p class="msg" id="msg"></p>
+</div>
+
+<div class="bar"><div class="chip" id="chip">대기 중</div><button class="btn" id="more" aria-expanded="false">판단 보기</button></div>
+
+<div class="sheet" id="sheet" role="dialog" aria-label="판단과 설정">
+<dl class="read">
+<dt>주변 밝기</dt><dd id="rY">–</dd>
+<dt>패널 뒤 밝기</dt><dd id="rP">–</dd>
+<dt>환경</dt><dd id="rE">–</dd>
+<dt>상태</dt><dd id="rS">–</dd>
+<dt>패널 바탕</dt><dd id="rB">–</dd>
+<dt>ComfyUI 표면</dt><dd id="rG">–</dd>
+<dt>글자 대비</dt><dd id="rC">–</dd>
+</dl>
+<div class="why" id="why">–</div>
+<h2>사용자 선호</h2>
+<div class="seg" id="pref"><button data-v="auto" aria-pressed="true">자동</button><button data-v="light" aria-pressed="false">라이트</button><button data-v="dark" aria-pressed="false">다크</button></div>
+<h2>배경</h2>
+<div class="seg"><button id="toCam">카메라</button><button data-p="12">밤 실내</button><button data-p="82">낮 실내</button></div>
+<label for="sim-r">시뮬레이션 밝기</label><input id="sim-r" type="range" min="0" max="100" value="18">
+<details><summary style="font-size:14px;color:var(--mute);margin-top:12px">기준값 조정</summary>
+<label for="t1">어두움 / 노을 경계 <span id="v1"></span></label><input id="t1" type="range" min="5" max="60" value="25">
+<label for="t2">노을 / 밝음 경계 <span id="v2"></span></label><input id="t2" type="range" min="30" max="95" value="60">
+<label for="tc">시인성 하한 <span id="vc"></span></label><input id="tc" type="range" min="20" max="70" value="45">
+</details>
+<p style="font-size:12px;color:var(--mute);margin-top:14px">카메라 영상은 이 기기 안에서만 밝기 계산에 쓰이고 저장·전송되지 않습니다. 한마디 문구는 예시입니다.</p>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const cam=$('cam'),simC=$('sim'),sctxSim=simC.getContext('2d'),panel=$('panel'),gen=$('gen');
+const KEYS=['dark','dim','white'].flatMap(e=>['rest','gaze','select'].map(s=>e+'_'+s));
+const FALLBACK={white_select:'white_gaze'};
+gen.innerHTML=KEYS.map(k=>`<img data-k="${k}" src="assets/surface_${k}.jpg" alt="">`).join('');
+const smp=document.createElement('canvas');smp.width=48;smp.height=27;const sctx=smp.getContext('2d',{willReadFrequently:true});
+let src='sim',pref='auto',env='dark',base='dark',envCand=null,envSince=0,ovr=false,ovrSince=0,state='rest',selT=0,Y=.1,P=.01;
+const T={t1:.25,t2:.60,floor:4.5,margin:.04,hold:1200};
+const lerp=(a,b,t)=>a+(b-a)*t,clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+
+// simulated room
+const fitSim=()=>{const d=Math.min(devicePixelRatio||1,1.5);simC.width=Math.round(innerWidth*d);simC.height=Math.round(innerHeight*d)};
+addEventListener('resize',fitSim);fitSim();
+const mix=(c1,c2,t)=>`rgb(${c1.map((v,i)=>Math.round(lerp(v,c2[i],t))).join(',')})`;
+const drawSim=(t)=>{const c=sctxSim,W=simC.width,H=simC.height,v=+$('sim-r').value/100;
+ const n=[[10,12,24],[20,22,38]],d=[[255,150,110],[110,90,150]],y=[[232,229,222],[205,202,196]];
+ const a=v<.45?mix(n[0],d[0],v/.45):mix(d[0],y[0],(v-.45)/.55),b=v<.45?mix(n[1],d[1],v/.45):mix(d[1],y[1],(v-.45)/.55);
+ const g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,a);g.addColorStop(1,b);c.fillStyle=g;c.fillRect(0,0,W,H);
+ c.fillStyle=`rgba(255,255,255,${.08+v*.25})`;c.fillRect(W*.6,H*.1,W*.32,H*.45);
+ c.fillStyle=`rgba(0,0,0,${.35-v*.2})`;c.fillRect(0,H*.74,W,H*.26);
+ c.fillStyle=`rgba(255,220,170,${.5-v*.3})`;c.beginPath();c.arc(W*.22+Math.sin(t/1800)*W*.03,H*.3,Math.min(W,H)*.07,0,Math.PI*2);c.fill()};
+const loop=t=>{if(src==='sim')drawSim(t);requestAnimationFrame(loop)};requestAnimationFrame(loop);
+
+// decide
+const lin=c=>{c/=255;return c<=.04045?c/12.92:((c+.055)/1.055)**2.4};
+const ENV={dark:'어두움',dusk:'노을 · 어스름',bright:'밝음'},BASE={dark:'블랙 베이스',light:'화이트',dim:'블랙 베이스 (디밍)'},ST={rest:'기본',gaze:'응시',select:'선택'};
+const alphaOf=(b,p)=>b==='light'?clamp(.4+p*.35,.4,.7):b==='dim'?clamp(.5+p*.25,.5,.72):clamp(.3+p*.6,.3,.55);
+const brOf=(b,p)=>b==='dim'?clamp(.75-p*.4,.45,.75):1;
+const contrast=(b,p)=>{const a=alphaOf(b,p);if(b==='light'){const L=p*(1-a)+a;return(L+.05)/(.012+.05)}const L=p*brOf(b,p)*(1-a);return 1.05/(L+.05)};
+const tick=()=>{
+ const srcEl=src==='cam'?cam:simC;if(src==='cam'&&cam.readyState<2)return;
+ sctx.drawImage(srcEl,0,0,48,27);const d=sctx.getImageData(0,0,48,27).data;
+ let sy=0,n=0,pl=0,pn=0;
+ for(let y=0;y<27;y++)for(let x=0;x<48;x++){const i=(y*48+x)*4,r=d[i],g=d[i+1],b=d[i+2];sy+=(.299*r+.587*g+.114*b)/255;n++;if(x>=16&&x<=31&&y>=6&&y<=20){pl+=.2126*lin(r)+.7152*lin(g)+.0722*lin(b);pn++}}
+ Y=lerp(Y,sy/n,.25);P=lerp(P,pl/pn,.25);
+ const now=performance.now(),m=T.margin;let cand=env;
+ if(env==='dark'&&Y>T.t1+m)cand=Y>T.t2+m?'bright':'dusk';
+ else if(env==='dusk'){if(Y<T.t1-m)cand='dark';else if(Y>T.t2+m)cand='bright'}
+ else if(env==='bright'&&Y<T.t2-m)cand=Y<T.t1-m?'dark':'dusk';
+ if(cand!==env){if(envCand!==cand){envCand=cand;envSince=now}else if(now-envSince>T.hold){env=cand;envCand=null}}else envCand=null;
+ const rule={dark:'dark',dusk:'light',bright:'dim'}[env],darkV=env==='bright'?'dim':'dark';
+ const want=pref==='auto'?rule:(pref==='light'?'light':darkV),alt=want==='light'?darkV:'light';
+ const cw=contrast(want,P),ca=contrast(alt,P);
+ if(!ovr&&cw<T.floor&&ca>cw){ovr=true;ovrSince=now}else if(ovr&&cw>=T.floor+1&&now-ovrSince>T.hold)ovr=false;
+ base=ovr?alt:want;
+ if(state==='select'&&now-selT>2500)state=gazeOn?'gaze':'rest';
+ const gk0=(base==='light'?'white':base)+'_'+state,gk=FALLBACK[gk0]||gk0;
+ panel.className='panel '+base;
+ // continuous micro-response to the measured light
+ panel.style.setProperty('--a',alphaOf(base,P).toFixed(3));
+ panel.style.setProperty('--br',brOf(base,P).toFixed(3));
+ panel.style.setProperty('--blur',(14+Y*16).toFixed(1)+'px');
+ panel.style.setProperty('--go',(.6+(1-Math.abs(Y-.45))*.3).toFixed(2));
+ panel.style.setProperty('--glow',state==='rest'?0:(base==='light'?.35:.5));
+ gen.querySelectorAll('img').forEach(i=>i.classList.toggle('on',i.dataset.k===gk));
+ let why;
+ if(ovr)why=`<b>시인성 하한</b> · ${BASE[want]}에서 대비가 ${cw.toFixed(1)}:1로 떨어져 ${BASE[base]}로 바꿨어요.`;
+ else if(pref!=='auto')why=`<b>사용자 선호</b> · 대비가 충분해 고른 ${pref==='light'?'라이트':'다크'}를 유지해요.`;
+ else why=`<b>환경 규칙 N1</b> · ${ENV[env]} 공간이라 ${BASE[base]}${env==='dusk'?'로 배경과 어우러지게 했어요 (N2).':'를 써요.'}`;
+ $('rY').textContent=Math.round(Y*100)+'%';$('rP').textContent=Math.round(P*100)+'%';
+ $('rE').textContent=ENV[env]+(envCand?' →':'');$('rS').textContent=ST[state];$('rB').textContent=BASE[base];
+ $('rG').textContent=gk+(gk!==gk0?' (대체)':'');$('rC').textContent=contrast(base,P).toFixed(1)+' : 1';$('why').innerHTML=why;
+ $('chip').innerHTML=`<b>${ENV[env]}</b> · ${BASE[base]} · ${ST[state]}`};
+setInterval(tick,150);
+
+// camera
+const startCam=async()=>{try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});cam.srcObject=s;await cam.play();cam.style.display='block';simC.style.display='none';src='cam';return true}catch(e){$('msg').textContent='카메라를 열 수 없어요. 브라우저 권한을 허용했는지 확인하거나, 카메라 없이 보기를 눌러 주세요.';return false}};
+const useSim=v=>{src='sim';simC.style.display='block';cam.style.display='none';if(v!=null)$('sim-r').value=v};
+$('go').onclick=async()=>{if(await startCam())$('start').classList.add('hidden')};
+$('nocam').onclick=()=>{useSim();$('start').classList.add('hidden')};
+$('toCam').onclick=()=>startCam();
+document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>useSim(b.dataset.p));
+$('sim-r').oninput=()=>useSim();
+document.querySelectorAll('#pref button').forEach(b=>b.onclick=()=>{pref=b.dataset.v;document.querySelectorAll('#pref button').forEach(x=>x.setAttribute('aria-pressed',x===b))});
+const sync=()=>{T.t1=$('t1').value/100;T.t2=Math.max($('t2').value/100,T.t1+.1);T.floor=$('tc').value/10;$('v1').textContent=$('t1').value+'%';$('v2').textContent=Math.round(T.t2*100)+'%';$('vc').textContent=T.floor.toFixed(1)+':1'};
+['t1','t2','tc'].forEach(id=>$(id).oninput=sync);sync();
+$('more').onclick=()=>{const o=$('sheet').classList.toggle('open');$('more').setAttribute('aria-expanded',o);$('more').textContent=o?'닫기':'판단 보기'};
+
+// gaze: hover on desktop, tap on phone · select: heart / comments
+let gazeOn=false;
+panel.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'){gazeOn=true;if(state!=='select')state='gaze'}});
+panel.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse'){gazeOn=false;if(state!=='select')state='rest'}});
+panel.addEventListener('click',e=>{if(e.target.closest('.hit'))return;gazeOn=!gazeOn;if(state!=='select')state=gazeOn?'gaze':'rest'});
+const ripple=el=>{const r=document.createElement('span');r.className='ring';el.appendChild(r);setTimeout(()=>r.remove(),1000)};
+document.querySelectorAll('.hit').forEach(b=>b.onclick=()=>{document.querySelectorAll('.hit').forEach(x=>x.classList.toggle('sel',x===b));ripple(b);state='select';selT=performance.now()});
+}
+</script>
+</body>
+</html>
