@@ -25,20 +25,23 @@ html,body{height:100%;background:#000;color:var(--ink);font:15px/1.5 Pretendard,
 .rot svg{width:64px;height:64px;margin:0 auto;animation:turn 1.6s ease-in-out infinite}
 @keyframes turn{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
 @media (orientation:portrait) and (max-width:900px){.rot.need{display:grid}}
+.panel{--dur-env:.9s;--dur-state:.35s;--ease:cubic-bezier(.4,0,.2,1)}
 .panel>*{position:absolute}
 .glass,.gen{left:4.605%;top:4.248%;width:88.816%;height:88.889%;border-radius:11.8%/11.8%;overflow:hidden}
-.glass{background:rgba(var(--tint),var(--a,.45));backdrop-filter:blur(var(--blur,18px)) brightness(var(--br,1)) saturate(1.15);-webkit-backdrop-filter:blur(var(--blur,18px)) brightness(var(--br,1)) saturate(1.15);transition:background .8s ease}
+.glass{background:rgba(var(--tint),var(--a,.45));backdrop-filter:blur(var(--blur,18px)) brightness(var(--br,1)) saturate(1.15);-webkit-backdrop-filter:blur(var(--blur,18px)) brightness(var(--br,1)) saturate(1.15);transition:background var(--dur-env) var(--ease),backdrop-filter .45s linear,-webkit-backdrop-filter .45s linear}
 .panel.dark{--tint:12,13,20}.panel.dim{--tint:8,9,14}.panel.light{--tint:255,255,255}
-.gen img{position:absolute;left:-5.185%;top:-4.779%;width:112.593%;height:112.5%;opacity:0;transition:opacity .6s ease;mix-blend-mode:overlay}
+.gen img{position:absolute;left:-5.185%;top:-4.779%;width:112.593%;height:112.5%;opacity:0;transition:opacity var(--dur-env) var(--ease);mix-blend-mode:overlay}
+.gen img[data-k^=white]{mix-blend-mode:soft-light}
 .gen img.on{opacity:var(--go,.85)}
-.panel.light .gen img{mix-blend-mode:soft-light}
-.content{inset:0;width:100%;height:100%;pointer-events:none;transition:filter .8s ease}
-.panel.light .content{filter:brightness(.1)}
+.content,.bubbles{inset:0;width:100%;height:100%;pointer-events:none;transition:opacity var(--dur-env) var(--ease),filter var(--dur-env) var(--ease)}
+.content.dk{filter:brightness(.1);opacity:0}
+.panel.light .content.dk{opacity:1}.panel.light .content.lt{opacity:0}
+.panel.light .bubbles{filter:brightness(2.1) saturate(.5);opacity:.75}
 .hit{border:0;background:transparent;border-radius:999px;padding:0;cursor:pointer}
 .hit.sel{box-shadow:0 0 0 2px var(--acc)}
 .ring{position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;border:2px solid var(--acc);animation:ring 1s ease-out forwards;pointer-events:none}
 @keyframes ring{from{transform:scale(.6);opacity:.9}to{transform:scale(3.4);opacity:0}}
-.gazebox{left:4.605%;top:4.248%;width:88.816%;height:88.889%;border-radius:11.8%/11.8%;box-shadow:inset 0 0 0 1px rgba(185,191,239,.35),inset 0 0 calc(var(--pw)*.12) rgba(185,191,239,var(--glow,0));pointer-events:none;transition:box-shadow .5s}
+.gazebox{left:4.605%;top:4.248%;width:88.816%;height:88.889%;border-radius:11.8%/11.8%;box-shadow:inset 0 0 0 1px rgba(185,191,239,.35),inset 0 0 calc(var(--pw)*.12) rgba(185,191,239,var(--glow,0));pointer-events:none;transition:box-shadow var(--dur-state) var(--ease)}
 /* start screen */
 .start{position:fixed;inset:0;display:grid;place-content:center;gap:14px;padding:24px;text-align:center;background:rgba(14,13,20,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);z-index:5}
 .start h1{font-size:28px;line-height:1.15;letter-spacing:-.02em;font-weight:600}
@@ -76,7 +79,9 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <div class="glass"></div>
 <div class="gen" id="gen"></div>
 <div class="gazebox"></div>
-<img class="content" src="assets/content.png" alt="앵커 패널 글자 (피그마 원본)">
+<img class="bubbles" src="assets/bubbles.png" alt="">
+<img class="content lt" src="assets/content.png" alt="앵커 패널 글자 (피그마 원본)">
+<img class="content dk" src="assets/content.png" alt="">
 <button class="hit" data-c style="left:14.47%;top:43.46%;width:62.5%;height:18.3%" aria-label="최근 한마디"></button>
 <button class="hit" data-c style="left:14.47%;top:63.4%;width:50%;height:8.5%" aria-label="이전 한마디 1"></button>
 <button class="hit" data-c style="left:14.47%;top:73.53%;width:37.83%;height:8.5%" aria-label="이전 한마디 2"></button>
@@ -128,7 +133,7 @@ const FALLBACK={white_select:'white_gaze'};
 gen.innerHTML=KEYS.map(k=>`<img data-k="${k}" src="assets/surface_${k}.jpg" alt="">`).join('');
 const smp=document.createElement('canvas');smp.width=48;smp.height=27;const sctx=smp.getContext('2d',{willReadFrequently:true});
 let closed=false,src='sim',pref='auto',env='dark',base='dark',envCand=null,envSince=0,ovr=false,ovrSince=0,state='rest',selT=0,Y=.1,P=.01;
-const T={t1:.25,t2:.60,floor:4.5,margin:.04,hold:1200};
+const T={t1:.25,t2:.60,floor:4.5,margin:.06,hold:2000,cool:5000};let lastSwitch=-1e9,V=null;
 const lerp=(a,b,t)=>a+(b-a)*t,clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 
 // simulated room
@@ -160,20 +165,22 @@ const tick=()=>{
  if(env==='dark'&&Y>T.t1+m)cand=Y>T.t2+m?'bright':'dusk';
  else if(env==='dusk'){if(Y<T.t1-m)cand='dark';else if(Y>T.t2+m)cand='bright'}
  else if(env==='bright'&&Y<T.t2-m)cand=Y<T.t1-m?'dark':'dusk';
- if(cand!==env){if(envCand!==cand){envCand=cand;envSince=now}else if(now-envSince>T.hold){env=cand;envCand=null}}else envCand=null;
+ if(cand!==env){if(envCand!==cand){envCand=cand;envSince=now}else if(now-envSince>T.hold&&now-lastSwitch>T.cool){env=cand;envCand=null;lastSwitch=now}}else envCand=null;
  const rule={dark:'dark',dusk:'light',bright:'dim'}[env],darkV=env==='bright'?'dim':'dark';
  const want=pref==='auto'?rule:(pref==='light'?'light':darkV),alt=want==='light'?darkV:'light';
  const cw=contrast(want,P),ca=contrast(alt,P);
- if(!ovr&&cw<T.floor&&ca>cw){ovr=true;ovrSince=now}else if(ovr&&cw>=T.floor+1&&now-ovrSince>T.hold)ovr=false;
+ if(!ovr&&cw<T.floor&&ca>cw){ovr=true;ovrSince=now}else if(ovr&&cw>=T.floor+1&&now-ovrSince>T.cool)ovr=false;
  base=ovr?alt:want;
  if(state==='select'&&now-selT>2500)state=gazeOn?'gaze':'rest';
  const gk0=(base==='light'?'white':base)+'_'+state,gk=FALLBACK[gk0]||gk0;
  panel.className='panel '+base+(closed?' closed':'');
  // continuous micro-response to the measured light
- panel.style.setProperty('--a',alphaOf(base,P).toFixed(3));
- panel.style.setProperty('--br',brOf(base,P).toFixed(3));
- panel.style.setProperty('--blur',(14+Y*16).toFixed(1)+'px');
- panel.style.setProperty('--go',(.6+(1-Math.abs(Y-.45))*.3).toFixed(2));
+ const tgt={a:alphaOf(base,P),br:brOf(base,P),blur:14+Y*16,go:.6+(1-Math.abs(Y-.45))*.3};
+ if(!V)V={...tgt};for(const k in tgt)V[k]=lerp(V[k],tgt[k],.12);
+ panel.style.setProperty('--a',V.a.toFixed(3));
+ panel.style.setProperty('--br',V.br.toFixed(3));
+ panel.style.setProperty('--blur',V.blur.toFixed(1)+'px');
+ panel.style.setProperty('--go',V.go.toFixed(2));
  panel.style.setProperty('--glow',state==='rest'?0:(base==='light'?.35:.5));
  gen.querySelectorAll('img').forEach(i=>i.classList.toggle('on',i.dataset.k===gk));
  let why;
