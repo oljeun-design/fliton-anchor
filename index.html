@@ -15,7 +15,16 @@ html,body{height:100%;background:#000;color:var(--ink);font:15px/1.5 Pretendard,
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 #cam,#sim{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
 #cam{display:none}
-.panel{position:fixed;left:50%;top:44%;width:var(--pw);aspect-ratio:608/612;transform:translate(-50%,-50%)}
+.panel{position:fixed;left:0;top:0;width:var(--pw,400px);aspect-ratio:608/612;transition:opacity .45s ease,transform .45s ease;transform-origin:8% 8%}
+.panel.closed{opacity:0;transform:scale(.25);pointer-events:none}
+.x{position:absolute;right:-2.5%;top:-2.5%;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(20,20,28,.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#fff;display:grid;place-items:center;cursor:pointer;z-index:2}
+.x svg{width:18px;height:18px}
+.orb{position:fixed;left:max(20px,env(safe-area-inset-left));top:max(18px,env(safe-area-inset-top));width:52px;height:52px;border-radius:50%;border:1px solid rgba(255,255,255,.4);background:radial-gradient(circle at 40% 35%,#fff5e6,#FFE9C7 35%,rgba(255,108,149,.55) 70%,rgba(255,108,149,0));box-shadow:0 0 24px rgba(255,233,199,.55);cursor:pointer;opacity:0;pointer-events:none;transition:opacity .45s ease;z-index:2}
+.orb.on{opacity:1;pointer-events:auto}
+.rot{position:fixed;inset:0;display:none;place-content:center;gap:12px;text-align:center;padding:24px;background:rgba(14,13,20,.92);z-index:6}
+.rot svg{width:64px;height:64px;margin:0 auto;animation:turn 1.6s ease-in-out infinite}
+@keyframes turn{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+@media (orientation:portrait) and (max-width:900px){.rot.need{display:grid}}
 .panel>*{position:absolute}
 .glass,.gen{left:4.605%;top:4.248%;width:88.816%;height:88.889%;border-radius:11.8%/11.8%;overflow:hidden}
 .glass{background:rgba(var(--tint),var(--a,.45));backdrop-filter:blur(var(--blur,18px)) brightness(var(--br,1)) saturate(1.15);-webkit-backdrop-filter:blur(var(--blur,18px)) brightness(var(--br,1)) saturate(1.15);transition:background .8s ease}
@@ -55,7 +64,8 @@ html,body{height:100%;background:#000;color:var(--ink);font:15px/1.5 Pretendard,
 label{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
 input[type=range]{width:100%;accent-color:var(--acc)}
 .msg{color:var(--warn);font-size:13px;min-height:1em}
-@media(min-width:900px){.panel{--pw:min(34vw,560px)}}
+
+@media (orientation:landscape) and (max-height:600px){.sheet{left:auto;top:0;width:min(360px,46vw);max-height:none;border-radius:20px 0 0 20px;transform:translateX(105%)}.sheet.open{transform:none}.bar{left:auto;right:0;width:min(420px,60vw);background:none}}
 </style>
 </head>
 <body>
@@ -70,9 +80,12 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <button class="hit" data-c style="left:14.47%;top:43.46%;width:62.5%;height:18.3%" aria-label="최근 한마디"></button>
 <button class="hit" data-c style="left:14.47%;top:63.4%;width:50%;height:8.5%" aria-label="이전 한마디 1"></button>
 <button class="hit" data-c style="left:14.47%;top:73.53%;width:37.83%;height:8.5%" aria-label="이전 한마디 2"></button>
+<button class="x" id="close" aria-label="패널 닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button class="hit" id="heart" style="left:78.95%;top:48.04%;width:9.21%;height:8.99%;border-radius:50%" aria-label="공감 보내기 (글래스에서는 flit 손짓)"></button>
 </div>
 
+<button class="orb" id="orb" aria-label="내 온 · 패널 다시 열기"></button>
+<div class="rot" id="rot"><svg viewBox="0 0 64 64" fill="none" stroke="#B9BFEF" stroke-width="3"><rect x="20" y="8" width="24" height="48" rx="5"/><path d="M29 50h6"/></svg><p style="font-size:17px">휴대폰을 가로로 돌려 주세요</p><p style="color:var(--mute);font-size:14px">글래스 시야에 맞춘 가로 화면입니다</p></div>
 <div class="start" id="start">
 <h1>Flit'on 앵커 패널</h1>
 <p>주변 밝기에 따라 패널이 어두운 유리, 밝은 유리, 디밍 유리로 바뀝니다. 패널을 한 번 누르면 응시, 하트나 한마디를 누르면 선택입니다.</p>
@@ -114,7 +127,7 @@ const KEYS=['dark','dim','white'].flatMap(e=>['rest','gaze','select'].map(s=>e+'
 const FALLBACK={white_select:'white_gaze'};
 gen.innerHTML=KEYS.map(k=>`<img data-k="${k}" src="assets/surface_${k}.jpg" alt="">`).join('');
 const smp=document.createElement('canvas');smp.width=48;smp.height=27;const sctx=smp.getContext('2d',{willReadFrequently:true});
-let src='sim',pref='auto',env='dark',base='dark',envCand=null,envSince=0,ovr=false,ovrSince=0,state='rest',selT=0,Y=.1,P=.01;
+let closed=false,src='sim',pref='auto',env='dark',base='dark',envCand=null,envSince=0,ovr=false,ovrSince=0,state='rest',selT=0,Y=.1,P=.01;
 const T={t1:.25,t2:.60,floor:4.5,margin:.04,hold:1200};
 const lerp=(a,b,t)=>a+(b-a)*t,clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 
@@ -155,7 +168,7 @@ const tick=()=>{
  base=ovr?alt:want;
  if(state==='select'&&now-selT>2500)state=gazeOn?'gaze':'rest';
  const gk0=(base==='light'?'white':base)+'_'+state,gk=FALLBACK[gk0]||gk0;
- panel.className='panel '+base;
+ panel.className='panel '+base+(closed?' closed':'');
  // continuous micro-response to the measured light
  panel.style.setProperty('--a',alphaOf(base,P).toFixed(3));
  panel.style.setProperty('--br',brOf(base,P).toFixed(3));
@@ -173,11 +186,24 @@ const tick=()=>{
  $('chip').innerHTML=`<b>${ENV[env]}</b> · ${BASE[base]} · ${ST[state]}`};
 setInterval(tick,150);
 
+// layout: place the Figma 1920x1080 scene over the screen (cover), panel at its Figma frame
+const layout=()=>{const W=innerWidth,H=innerHeight;let s=Math.max(W/1920,H/1080);let pw=608*s,ph=612*s;
+ let x=(W-1920*s)/2+729*s,y=(H-1080*s)/2+332*s;
+ const maxH=H*.84,maxW=W*.92;if(ph>maxH||pw>maxW){const k=Math.min(maxH/ph,maxW/pw);pw*=k;ph*=k;x=(W-pw)/2;y=(H-ph)/2}
+ const lim=H-64;if(y+ph>lim){const k=Math.max(.5,(lim-y)/ph);x+=pw*(1-k)/2;pw*=k;ph*=k}
+ panel.style.width=pw+'px';panel.style.left=x+'px';panel.style.top=y+'px';panel.style.setProperty('--pw',pw+'px')};
+addEventListener('resize',layout);layout();
+const goLandscape=async()=>{try{if(document.documentElement.requestFullscreen&&!document.fullscreenElement)await document.documentElement.requestFullscreen({navigationUI:'hide'})}catch(e){}
+ try{if(screen.orientation&&screen.orientation.lock)await screen.orientation.lock('landscape')}catch(e){}
+ $('rot').classList.add('need')};
+// close / reopen (closing flies toward my On at the top-left)
+$('close').onclick=e=>{e.stopPropagation();closed=true;panel.classList.add('closed');$('orb').classList.add('on');state='rest';gazeOn=false};
+$('orb').onclick=()=>{closed=false;panel.classList.remove('closed');$('orb').classList.remove('on')};
 // camera
 const startCam=async()=>{try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});cam.srcObject=s;await cam.play();cam.style.display='block';simC.style.display='none';src='cam';return true}catch(e){$('msg').textContent='카메라를 열 수 없어요. 브라우저 권한을 허용했는지 확인하거나, 카메라 없이 보기를 눌러 주세요.';return false}};
 const useSim=v=>{src='sim';simC.style.display='block';cam.style.display='none';if(v!=null)$('sim-r').value=v};
-$('go').onclick=async()=>{if(await startCam())$('start').classList.add('hidden')};
-$('nocam').onclick=()=>{useSim();$('start').classList.add('hidden')};
+$('go').onclick=async()=>{await goLandscape();if(await startCam())$('start').classList.add('hidden')};
+$('nocam').onclick=async()=>{await goLandscape();useSim();$('start').classList.add('hidden')};
 $('toCam').onclick=()=>startCam();
 document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>useSim(b.dataset.p));
 $('sim-r').oninput=()=>useSim();
