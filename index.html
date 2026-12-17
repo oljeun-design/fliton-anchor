@@ -35,7 +35,7 @@ html,body{height:100%;background:#000;color:var(--ink);font:15px/1.5 Pretendard,
 .gen img{position:absolute;left:-5.185%;top:-4.779%;width:112.593%;height:112.5%;opacity:0;mix-blend-mode:overlay;will-change:opacity}
 .gen img[data-k^=white]{mix-blend-mode:soft-light}
 .content,.bubbles{inset:0;width:100%;height:100%;pointer-events:none}
-.content.dk{filter:brightness(.1);opacity:0}
+.content.dk{filter:brightness(0);opacity:0}
 .hit{border:0;background:transparent;border-radius:999px;padding:0;cursor:pointer}
 .hit.sel{box-shadow:0 0 0 2px var(--acc)}
 .ring{position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;border:2px solid var(--acc);animation:ring 1s ease-out forwards;pointer-events:none}
@@ -113,6 +113,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <dt>환경</dt><dd id="rE">–</dd>
 <dt>상태</dt><dd id="rS">–</dd>
 <dt>패널 바탕</dt><dd id="rB">–</dd>
+<dt>주변 색감</dt><dd id="rA">–</dd>
 <dt>ComfyUI 표면</dt><dd id="rG">–</dd>
 <dt>글자 대비</dt><dd id="rC">–</dd>
 </dl>
@@ -126,7 +127,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <label for="t1">어두움 / 노을 경계 <span id="v1"></span></label><input id="t1" type="range" min="5" max="60" value="25">
 <label for="t2">노을 / 밝음 경계 <span id="v2"></span></label><input id="t2" type="range" min="30" max="95" value="60">
 <label for="tc">시인성 하한 <span id="vc"></span></label><input id="tc" type="range" min="20" max="70" value="45">
-<label for="td">환경 전환 디졸브 <span id="vd"></span></label><input id="td" type="range" min="10" max="50" value="24">
+<label for="td">환경 전환 디졸브 <span id="vd"></span></label><input id="td" type="range" min="10" max="60" value="32">
 </details>
 <p style="font-size:12px;color:var(--mute);margin-top:14px">카메라 영상은 이 기기 안에서만 밝기 계산에 쓰이고 저장·전송되지 않습니다. 한마디 문구는 예시입니다.</p>
 </div>
@@ -144,8 +145,10 @@ let closed=false,src='sim',pref='auto',env='dark',base='dark',envCand=null,envSi
 const T={t1:.25,t2:.60,floor:4.5,margin:.10,hold:3000,cool:8000,floorHold:1500};let lastSwitch=-1e9,V=null,Yd=null,Pd=null,ovrCand=0;
 const lerp=(a,b,t)=>a+(b-a)*t,clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 // motion tokens: motion/dissolve-env · motion/dissolve-state · ease-in-out (sine)
-const M={env:2400,state:800};const ease=x=>-(Math.cos(Math.PI*clamp(x,0,1))-1)/2;
-const LOOK={dark:{tint:[12,13,20],txt:0,bub:0},dim:{tint:[8,9,14],txt:0,bub:0},light:{tint:[255,255,255],txt:1,bub:1}};
+const M={env:3200,state:800,text:450};
+// gentle curve: mostly even pace with soft ends (max slope 1.2, sine is 1.57)
+const sine=x=>-(Math.cos(Math.PI*clamp(x,0,1))-1)/2,ease=x=>.6*clamp(x,0,1)+.4*sine(x);
+const TINT={dark:[12,13,20],dim:[8,9,14],light:[246,246,248]};
 
 // simulated room
 const stage=$('stage'),SW=()=>stage.clientWidth||innerWidth,SH=()=>stage.clientHeight||innerHeight;
@@ -174,8 +177,9 @@ const contrast=(b,p)=>{const a=alphaOf(b,p);if(b==='light'){const L=p*(1-a)+a;re
 const tick=()=>{
  const srcEl=src==='cam'?cam:simC;if(src==='cam'&&cam.readyState<2)return;
  sctx.drawImage(srcEl,0,0,48,27);const d=sctx.getImageData(0,0,48,27).data;
- let sy=0,n=0,pl=0,pn=0;
- for(let y=0;y<27;y++)for(let x=0;x<48;x++){const i=(y*48+x)*4,r=d[i],g=d[i+1],b=d[i+2];sy+=(.299*r+.587*g+.114*b)/255;n++;if(x>=16&&x<=31&&y>=6&&y<=20){pl+=.2126*lin(r)+.7152*lin(g)+.0722*lin(b);pn++}}
+ let sy=0,n=0,pl=0,pn=0,cr=0,cg=0,cb=0;
+ for(let y=0;y<27;y++)for(let x=0;x<48;x++){const i=(y*48+x)*4,r=d[i],g=d[i+1],b=d[i+2];sy+=(.299*r+.587*g+.114*b)/255;n++;if(x>=16&&x<=31&&y>=6&&y<=20){pl+=.2126*lin(r)+.7152*lin(g)+.0722*lin(b);pn++;cr+=r;cg+=g;cb+=b}}
+ if(pn){const m=(cr+cg+cb)/(3*pn);AMB=[cr/pn-m,cg/pn-m,cb/pn-m]}
  Y=lerp(Y,sy/n,.25);P=lerp(P,pl/pn,.25);
  // decisions use a slow average (~3 s) so camera exposure flicker and small light shifts are ignored
  if(Yd===null){Yd=Y;Pd=P}Yd=lerp(Yd,sy/n,.05);Pd=lerp(Pd,pl/pn,.05);
@@ -195,8 +199,8 @@ const tick=()=>{
  const gk0=(base==='light'?'white':base)+'_'+state,gk=FALLBACK[gk0]||gk0;
  panel.className='panel '+base+(closed?' closed':'');
  // continuous micro-response to the measured light
-  TG={a:alphaOf(base,Pd),br:brOf(base,Pd),blur:14+Y*16,go:.6+(1-Math.abs(Y-.45))*.3};
- if(base!==FX.base){FX.from={tint:[...R.tint],txt:R.txt,bub:R.bub};FX.base=base;FX.t0=performance.now()}
+  TG={a:alphaOf(base,Pd),br:brOf(base,Pd),blur:14+Y*16,go:.6+(1-Math.abs(Y-.45))*.3,dim:base==='dim'?1:0};
+ if(base!==FX.base){FX.from=R.L;FX.base=base;FX.t0=performance.now()}
  if(gk!==SX.key){SX.dur=gk.split('_')[0]!==SX.key.split('_')[0]?M.env:M.state;SX.key=gk}
  panel.style.setProperty('--glow',state==='rest'?0:(base==='light'?.35:.5));
  let why;
@@ -207,23 +211,31 @@ const tick=()=>{
  $('rY').textContent=Math.round(Y*100)+'%';$('rP').textContent=Math.round(P*100)+'%';
  $('rE').textContent=ENV[env]+(envCand?' →':'');$('rS').textContent=ST[state];$('rB').textContent=BASE[base];
  $('rG').textContent=gk+(gk!==gk0?' (대체)':'');$('rC').textContent=contrast(base,Pd).toFixed(1)+' : 1';$('why').innerHTML=why;
+ {const [r,g,b]=R.amb,w=r-b;$('rA').innerHTML=`<span style="display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:6px;background:rgb(${glass.style.getPropertyValue('--tint')})"></span>`+(Math.hypot(r,g,b)<6?'중립':w>4?'따뜻한 톤':w<-4?'차가운 톤':'중립')}
  $('chip').innerHTML=`<b>${ENV[env]}</b> · ${BASE[base]} · ${ST[state]}`};
 setInterval(tick,150);
 // render every frame: the 150 ms decision only sets targets, so nothing steps
-let TG=null,R={tint:[...LOOK.dark.tint],txt:0,bub:0,a:.45,br:1,blur:18,go:.8};const FX={base:'dark',from:null,t0:-1e9},SX={key:'dark_rest',dur:M.state},OP={},EO={};
+let TG=null,AMB=[0,0,0],R={L:0,tx:0,dim:0,amb:[0,0,0],a:.45,br:1,blur:18,go:.8};const FX={base:'dark',from:null,t0:-1e9},SX={key:'dark_rest',dur:M.state},OP={},EO={};
 const imgs=[...gen.querySelectorAll('img')],lt=document.querySelector('.content.lt'),dk=document.querySelector('.content.dk'),bub=document.querySelector('.bubbles'),glass=document.querySelector('.glass');
 let last=performance.now();
 const render=now=>{const dt=Math.min(100,now-last);last=now;
  if(TG){
   // 1) panel look (tint · text · bubbles): one eased dissolve per base change
-  const to=LOOK[FX.base],e=FX.from?ease((now-FX.t0)/M.env):1,f=FX.from||to;
-  R.tint=f.tint.map((v,i)=>lerp(v,to.tint[i],e));R.txt=lerp(f.txt,to.txt,e);R.bub=lerp(f.bub,to.bub,e);
+  // panel lightness L (0 black base … 1 white base) travels slowly and evenly
+  const toL=FX.base==='light'?1:0;R.L=FX.from===null?toL:lerp(FX.from,toL,ease((now-FX.t0)/M.env));
   // 2) continuous values follow the light with a ~1.2 s time constant (frame-rate independent)
-  const k=1-Math.exp(-dt/1200);for(const n of ['a','br','blur','go'])R[n]=lerp(R[n],TG[n],k);
-  glass.style.setProperty('--tint',R.tint.map(Math.round).join(','));
+  const k=1-Math.exp(-dt/1200);for(const n of ['a','br','blur','go','dim'])R[n]=lerp(R[n],TG[n],k);
+  // ambient tone: the colour cast behind the panel tints the base a little (N2), ~2.5 s to follow
+  const ka=1-Math.exp(-dt/2500);R.amb=R.amb.map((v,i)=>lerp(v,AMB[i],ka));
+  const dkT=TINT.dark.map((v,i)=>lerp(v,TINT.dim[i],R.dim)+clamp(R.amb[i]*.22,-10,14));
+  const ltT=TINT.light.map((v,i)=>clamp(v+R.amb[i]*.4,214,255));
+  const tint=dkT.map((v,i)=>clamp(lerp(v,ltT[i],R.L),0,255));
+  glass.style.setProperty('--tint',tint.map(Math.round).join(','));
+  // text takes the opposite tone of the panel it sits on: flips once the panel passes the middle, in 0.45 s
+  const want=R.tx<.5?(R.L>.58?1:0):(R.L<.42?0:1);R.tx=clamp(R.tx+(want?1:-1)*dt/M.text,0,1);R.txt=sine(R.tx);R.bub=R.L;
   panel.style.setProperty('--a',R.a.toFixed(3));panel.style.setProperty('--br',R.br.toFixed(3));panel.style.setProperty('--blur',R.blur.toFixed(1)+'px');
   // text: white and dark Figma layers cross-dissolve, centred on the middle of the base change
-  const tx=ease(clamp((R.txt-.15)/.7,0,1));lt.style.opacity=(1-tx).toFixed(3);dk.style.opacity=tx.toFixed(3);
+  lt.style.opacity=(1-R.txt).toFixed(3);dk.style.opacity=(R.txt*.92).toFixed(3);
   bub.style.filter=`brightness(${(1+1.1*R.bub).toFixed(3)}) saturate(${(1-.5*R.bub).toFixed(3)})`;bub.style.opacity=(1-.25*R.bub).toFixed(3);
   // 3) ComfyUI surfaces: linear progress per image, eased on output
   for(const im of imgs){const id=im.dataset.k,on=id===SX.key?1:0;let o=OP[id]??on;o=clamp(o+(on?1:-1)*dt/SX.dur,0,1);OP[id]=o;
